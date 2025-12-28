@@ -5,6 +5,7 @@ from django.contrib import messages
 from .forms import TimesheetForm
 from .services.github_client import fetch_github_data
 from .utils.csv_exporter import generate_csv
+from .models import AuditLog
 import logging
 
 logger = logging.getLogger(__name__)
@@ -33,11 +34,46 @@ class HomeView(FormView):
             self.request.session['record_count'] = count
             self.request.session['repo_name'] = repo
             
+            # Audit Log Success
+            audit_log = AuditLog.objects.create(
+                repo_name=repo,
+                start_date=start_date,
+                end_date=end_date,
+                record_count=count,
+                status='Success'
+            )
+            
+            # Save child items
+            from .models import AuditLogItem 
+            # (Optimized bulk create would be better for performance)
+            items_to_create = []
+            for item in data:
+                items_to_create.append(AuditLogItem(
+                    audit_log=audit_log,
+                    activity_type=item.get('activity_type', ''),
+                    description=item.get('description', ''),
+                    date_str=item.get('date', ''),
+                    time_str=item.get('from_time', ''),
+                    subject=item.get('subject', '')
+                ))
+            AuditLogItem.objects.bulk_create(items_to_create)
+            
             messages.success(self.request, f"Successfully generated {count} records for {repo}.")
             return super().form_valid(form)
             
         except Exception as e:
             logger.error(f"Error fetching GitHub data: {e}")
+            
+            # Audit Log Error
+            AuditLog.objects.create(
+                repo_name=repo,
+                start_date=start_date,
+                end_date=end_date,
+                record_count=0,
+                status='Error',
+                error_message=str(e)
+            )
+
             messages.error(self.request, f"Error: {str(e)}")
             return self.form_invalid(form)
 

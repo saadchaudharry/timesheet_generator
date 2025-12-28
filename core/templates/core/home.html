@@ -27,7 +27,39 @@
             </form>
         </div>
         <div class="text-center mt-3 text-muted small">
-            <p>Data is fetched directly from GitHub API and not stored.</p>
+            <p>Data is fetched directly from GitHub API. Your GitHub Personal Access Token is <strong>NOT</strong>
+                stored and is only used for the duration of this session.</p>
+
+            <div class="accordion accordion-flush mt-3" id="termsAccordion">
+                <div class="accordion-item bg-transparent">
+                    <h2 class="accordion-header" id="flush-headingOne">
+                        <button
+                            class="accordion-button collapsed bg-transparent text-muted small py-2 justify-content-center"
+                            type="button" data-bs-toggle="collapse" data-bs-target="#flush-collapseOne"
+                            aria-expanded="false" aria-controls="flush-collapseOne">
+                            View Terms & Conditions
+                        </button>
+                    </h2>
+                    <div id="flush-collapseOne" class="accordion-collapse collapse" aria-labelledby="flush-headingOne"
+                        data-bs-parent="#termsAccordion">
+                        <div class="accordion-body text-start small text-secondary">
+                            <ul class="list-unstyled">
+                                <li class="mb-2"><strong>1. Data Privacy:</strong> Your Personal Access Token is
+                                    processed strictly in-memory and is discarded immediately after the session ends. It
+                                    is never persisted in any database.</li>
+                                <li class="mb-2"><strong>2. Audit Logging:</strong> For security and compliance, we log
+                                    metadata (Repository, Date Range) and activity details of all generated reports.
+                                </li>
+                                <li class="mb-2"><strong>3. Usage:</strong> This tool is intended for internal timesheet
+                                    generation purposes only.</li>
+                                <li class="mb-0"><strong>4. Liability:</strong> The software is provided "as is",
+                                    without warranty of any kind. Please verify all generated data before submission.
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
