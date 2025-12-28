@@ -1,0 +1,62 @@
+from django.shortcuts import render, redirect
+from django.views.generic import FormView, TemplateView, View
+from django.http import HttpResponse
+from django.contrib import messages
+from .forms import TimesheetForm
+from .services.github_client import fetch_github_data
+from .utils.csv_exporter import generate_csv
+import logging
+
+logger = logging.getLogger(__name__)
+
+class HomeView(FormView):
+    template_name = 'core/home.html'
+    form_class = TimesheetForm
+    success_url = '/success/'
+
+    def form_valid(self, form):
+        token = form.cleaned_data['token']
+        repo = form.cleaned_data['repo']
+        start_date = form.cleaned_data['start_date']
+        end_date = form.cleaned_data['end_date']
+
+        try:
+            # Fetch data
+            data = fetch_github_data(token, repo, start_date, end_date)
+            count = len(data)
+            
+            # Generate CSV
+            csv_content = generate_csv(data, repo)
+            
+            # Store in session
+            self.request.session['generated_csv'] = csv_content
+            self.request.session['record_count'] = count
+            self.request.session['repo_name'] = repo
+            
+            messages.success(self.request, f"Successfully generated {count} records for {repo}.")
+            return super().form_valid(form)
+            
+        except Exception as e:
+            logger.error(f"Error fetching GitHub data: {e}")
+            messages.error(self.request, f"Error: {str(e)}")
+            return self.form_invalid(form)
+
+class SuccessView(TemplateView):
+    template_name = 'core/success.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['count'] = self.request.session.get('record_count', 0)
+        context['repo'] = self.request.session.get('repo_name', 'Unknown Repo')
+        return context
+
+class DownloadView(View):
+    def get(self, request, *args, **kwargs):
+        csv_content = request.session.get('generated_csv')
+        if not csv_content:
+            messages.error(request, "No CSV data found. Please generate again.")
+            return redirect('home')
+
+        response = HttpResponse(csv_content, content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="bulk_timesheet_upload.csv"'
+        return response
