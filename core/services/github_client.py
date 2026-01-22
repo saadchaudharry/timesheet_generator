@@ -14,10 +14,32 @@ def parse_date(date_str):
         return datetime.strptime(date_str, "%Y-%m-%d").date()
     return date_str
 
-def fetch_github_data(token, repo, start_date, end_date):
+
+def get_github_username(token: str):
+    """
+    Returns the GitHub username associated with the given access token.
+    Raises an exception if the token is invalid.
+    """
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json"
+    }
+
+    response = requests.get("https://api.github.com/user", headers=headers)
+    response.raise_for_status()
+
+    return response.json()["login"]
+
+
+
+
+def fetch_github_data(token, repo, start_date, end_date,authors=None):
     headers = {"Authorization": f"token {token}"}
     all_rows = []
-    
+    authors.append(get_github_username(token))   
+
+    print(authors)
+
     # Ensure dates are date objects for comparison
     start_date_obj = parse_date(start_date)
     end_date_obj = parse_date(end_date)
@@ -45,15 +67,21 @@ def fetch_github_data(token, repo, start_date, end_date):
         for c in commits:
             date_val, time_val = format_github_date(c['commit']['author']['date'])
             # Verify date range (redundant if API works, but good for safety)
+
+            author_name = c['commit']['author']['name']
+
+
             c_date = datetime.strptime(c['commit']['author']['date'], "%Y-%m-%dT%H:%M:%SZ").date()
             if start_date_obj <= c_date <= end_date_obj:
-                all_rows.append({
-                    "activity_type": "Development",
-                    "from_time": time_val,
-                    "description": c['commit']['message'].split('\n')[0],
-                    "date": date_val,
-                    "subject": f"Commit: {c['sha'][:7]}"
-                })
+                if author_name in authors:
+                    all_rows.append({
+                        "activity_type": "Development",
+                        # "author": author_name,
+                        "from_time": time_val,
+                        "description": c['commit']['message'].split('\n')[0],
+                        "date": date_val,
+                        "subject": f"Commit: {c['sha'][:7]}",
+                    })
         
         url = r.links.get("next", {}).get("url")
         params = None # Params are already in the next URL
@@ -68,7 +96,8 @@ def fetch_github_data(token, repo, start_date, end_date):
     # We will use 'state=all' and 'per_page=100' loop like commits to be robust.
     
     print("Fetching Issues...")
-    url = f"https://api.github.com/repos/{repo}/issues?state=all&per_page=100"
+    # url = f"https://api.github.com/repos/{repo}/issues?state=all&per_page=100"
+    url = f"https://api.github.com/repos/{repo}/issues?state=all"
     while url:
         r = requests.get(url, headers=headers)
         if r.status_code != 200:
@@ -82,6 +111,7 @@ def fetch_github_data(token, repo, start_date, end_date):
             if "pull_request" in issue: continue
             
             created_at = datetime.strptime(issue['created_at'], "%Y-%m-%dT%H:%M:%SZ").date()
+            author_name = issue['user']['login']    
             
             # Optimization: If we find issues created AFTER end_date, we ignore.
             # If we find issues created BEFORE start_date... 
@@ -93,19 +123,23 @@ def fetch_github_data(token, repo, start_date, end_date):
             
             if start_date_obj <= created_at <= end_date_obj:
                 date_val, time_val = format_github_date(issue['created_at'])
-                all_rows.append({
-                    "activity_type": "Issue Analysis",
-                    "from_time": time_val,
-                    "description": issue['title'],
-                    "date": date_val,
-                    "subject": f"Issue #{issue['number']}"
-                })
-        
+                if author_name in authors:
+                    all_rows.append({
+                        "activity_type": "Issue Analysis",
+                        # "author": author_name,
+                        "from_time": time_val,
+                        "description": issue['title'],
+                        "date": date_val,
+                        "subject": f"Issue #{issue['number']}"
+                    })
+            
         url = r.links.get("next", {}).get("url")
 
     # 3. Fetch Pull Requests
     print("Fetching PRs...")
-    url = f"https://api.github.com/repos/{repo}/pulls?state=all&per_page=100"
+    # url = f"https://api.github.com/repos/{repo}/pulls?state=all&per_page=100"
+    url = f"https://api.github.com/repos/{repo}/pulls?state=all"
+
     while url:
         r = requests.get(url, headers=headers)
         if r.status_code != 200:
@@ -115,18 +149,45 @@ def fetch_github_data(token, repo, start_date, end_date):
         if not prs:
             break
 
+
         for pr in prs:
             created_at = datetime.strptime(pr['created_at'], "%Y-%m-%dT%H:%M:%SZ").date()
+            author_name = pr['user']['login']   
             if start_date_obj <= created_at <= end_date_obj:
                 date_val, time_val = format_github_date(pr['created_at'])
-                all_rows.append({
-                    "activity_type": "Code Review",
-                    "from_time": time_val,
-                    "description": pr['title'],
-                    "date": date_val,
-                    "subject": f"PR #{pr['number']}"
-                })
-        
+                if author_name in authors:
+                    all_rows.append({
+                        "activity_type": "Code Review",
+                        # "author": author_name,
+                        "from_time": time_val,
+                        "description": pr['title'],
+                        "date": date_val,
+                        "subject": f"PR #{pr['number']}"
+                    })
+            
         url = r.links.get("next", {}).get("url")
     
     return all_rows
+
+def get_contributors(token, repo):
+    """Fetches list of contributors for a repository."""
+    headers = {"Authorization": f"token {token}"}
+    url = f"https://api.github.com/repos/{repo}/contributors"
+    
+    contributors = []
+    while url:
+        r = requests.get(url, headers=headers)
+        if r.status_code != 200:
+            raise Exception(f"Error fetching contributors: {r.status_code} {r.text}")
+        
+        data = r.json()
+        if not data:
+            break
+            
+        contributors.extend([user['login'] for user in data])
+        
+        url = r.links.get("next", {}).get("url")
+        
+    return contributors
+
+

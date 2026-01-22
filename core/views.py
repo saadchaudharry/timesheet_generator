@@ -3,10 +3,11 @@ from django.views.generic import FormView, TemplateView, View
 from django.http import HttpResponse
 from django.contrib import messages
 from .forms import TimesheetForm
-from .services.github_client import fetch_github_data
+from .services.github_client import fetch_github_data, get_contributors
 from .utils.csv_exporter import generate_csv
 from .models import AuditLog
 import logging
+from django.http import HttpResponse, JsonResponse
 
 logger = logging.getLogger(__name__)
 
@@ -18,16 +19,23 @@ class HomeView(FormView):
     def form_valid(self, form):
         token = form.cleaned_data['token']
         repo = form.cleaned_data['repo']
+        project_name = form.cleaned_data['project_name'] or repo
+        valid_user = form.cleaned_data['valid_user']
         start_date = form.cleaned_data['start_date']
         end_date = form.cleaned_data['end_date']
+        author = form.cleaned_data.get('valid_user') # This field name is 'valid_user' in forms.py
 
         try:
+            author_list = author.split(',') 
+            print('\n\n')
+            print(author_list)
+            print('\n\n')
             # Fetch data
-            data = fetch_github_data(token, repo, start_date, end_date)
+            data = fetch_github_data(token, repo, start_date, end_date,author_list)
             count = len(data)
             
             # Generate CSV
-            csv_content = generate_csv(data, repo)
+            csv_content = generate_csv(data, project_name, valid_user)
             
             # Store in session
             self.request.session['generated_csv'] = csv_content
@@ -96,3 +104,17 @@ class DownloadView(View):
         response = HttpResponse(csv_content, content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="bulk_timesheet_upload.csv"'
         return response
+
+class GetValidUsersView(View):
+    def get(self, request, *args, **kwargs):
+        token = request.GET.get('token')
+        repo = request.GET.get('repo')
+        
+        if not token or not repo:
+            return JsonResponse({'error': 'Missing token or repo'}, status=400)
+            
+        try:
+            users = get_contributors(token, repo)
+            return JsonResponse({'users': users})
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)

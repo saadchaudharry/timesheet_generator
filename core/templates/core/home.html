@@ -1,25 +1,82 @@
 {% extends 'base.html' %}
 
 {% block content %}
+<style>
+    .tag-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        padding: 8px;
+        border: 1px solid #ced4da;
+        border-radius: 0.375rem;
+        min-height: 42px;
+        background: #fff;
+        cursor: text;
+    }
+
+    .tag-container:focus-within {
+        border-color: #86b7fe;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    }
+
+    .tag {
+        display: inline-flex;
+        align-items: center;
+        background-color: #e9ecef;
+        border: 1px solid #ced4da;
+        border-radius: 0.25rem;
+        padding: 2px 8px;
+        font-size: 0.875rem;
+    }
+
+    .tag .remove-tag {
+        margin-left: 6px;
+        cursor: pointer;
+        font-weight: bold;
+        color: #6c757d;
+    }
+
+    .tag .remove-tag:hover {
+        color: #dc3545;
+    }
+
+    .tag-input {
+        border: none;
+        outline: none;
+        flex: 1;
+        min-width: 120px;
+        padding: 2px;
+    }
+</style>
+
 <div class="row justify-content-center">
-    <div class="col-md-6">
+    <div class="col-lg-8 col-md-10">
         <div class="card p-4">
             <h4 class="card-title text-center mb-4">Generate Timesheet</h4>
             <form method="post">
                 {% csrf_token %}
 
-                {% for field in form %}
-                <div class="mb-3">
-                    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
-                    {{ field }}
-                    {% if field.help_text %}
-                    <div class="form-text">{{ field.help_text }}</div>
-                    {% endif %}
-                    {% for error in field.errors %}
-                    <div class="text-danger small">{{ error }}</div>
+                <div class="row">
+                    {% for field in form %}
+                    <div class="col-12 col-md-6 mb-3">
+                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                        {% if field.name == 'valid_user' %}
+                        <div class="tag-container" id="tag-container">
+                            <input type="text" class="tag-input" id="tag-input" placeholder="Type and press Enter...">
+                        </div>
+                        <input type="hidden" name="valid_user" id="valid_user_hidden">
+                        {% else %}
+                        {{ field }}
+                        {% endif %}
+                        {% if field.help_text %}
+                        <div class="form-text">{{ field.help_text }}</div>
+                        {% endif %}
+                        {% for error in field.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
                     {% endfor %}
                 </div>
-                {% endfor %}
 
                 <div class="d-grid gap-2 mt-4">
                     <button type="submit" class="btn btn-primary btn-lg">Generate Timesheet</button>
@@ -63,4 +120,54 @@
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const tagContainer = document.getElementById('tag-container');
+        const tagInput = document.getElementById('tag-input');
+        const hiddenInput = document.getElementById('valid_user_hidden');
+        let tags = [];
+
+        function updateHiddenInput() {
+            hiddenInput.value = tags.join(',');
+        }
+
+        function createTag(text) {
+            const tag = document.createElement('span');
+            tag.className = 'tag';
+            tag.innerHTML = `${text}<span class="remove-tag">&times;</span>`;
+            tag.querySelector('.remove-tag').addEventListener('click', function () {
+                tags = tags.filter(t => t !== text);
+                tag.remove();
+                updateHiddenInput();
+            });
+            return tag;
+        }
+
+        function addTag(text) {
+            text = text.trim();
+            if (text && !tags.includes(text)) {
+                tags.push(text);
+                tagContainer.insertBefore(createTag(text), tagInput);
+                updateHiddenInput();
+            }
+            tagInput.value = '';
+        }
+
+        tagInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ',') {
+                e.preventDefault();
+                addTag(tagInput.value);
+            } else if (e.key === 'Backspace' && tagInput.value === '' && tags.length > 0) {
+                const lastTag = tags.pop();
+                tagContainer.querySelector('.tag:last-of-type').remove();
+                updateHiddenInput();
+            }
+        });
+
+        tagContainer.addEventListener('click', function () {
+            tagInput.focus();
+        });
+    });
+</script>
 {% endblock %}
